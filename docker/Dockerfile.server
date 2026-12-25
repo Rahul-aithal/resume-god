@@ -28,9 +28,12 @@ WORKDIR /app
 
 # Install dependencies first (layer cache).
 COPY package.json bun.lock ./
+# Every workspace manifest is needed for --frozen-lockfile to match bun.lock;
+# --filter then installs only the server's dependency tree.
 COPY apps/server/package.json apps/server/
+COPY apps/web/package.json apps/web/
 COPY packages/api-client/package.json packages/api-client/
-RUN cd apps/server && bun install --frozen
+RUN bun install --frozen-lockfile --production --filter @resume-god/server
 
 # Application source.
 COPY apps/server/src apps/server/src
