@@ -108,6 +108,43 @@ login page explains setup instead of crashing.
 Auth account is the fallback identity: with no contact row, your Google
 name/email are used.
 
+## Profile from your sources
+
+`/sources` connects outside accounts, and `/profile` shows what they add up to.
+Every source produces **suggestions**. Nothing reaches the graph until you
+accept it, so the rule that only your graph's facts reach a resume still holds.
+
+| Source | How it's read |
+|---|---|
+| GitHub | Public API: your own non-fork repos, languages, topics, stars, READMEs |
+| LinkedIn | Upload the "Download your data" export. The browser unzips it and sends only Profile, Positions, Skills, Education, Certifications, and Projects CSVs |
+| Website or blog | The page, plus its RSS or Atom feed (Medium, dev.to, Substack, Hashnode) |
+| YouTube | The channel's video feed |
+| Hugging Face | Models, datasets, and Spaces |
+| Stack Overflow | Reputation and top answer tags |
+| X, other | Paste posts or notes (X charges for its API) |
+
+Structured data (repos, positions, skills) becomes suggestions directly. Prose
+(READMEs, posts, job descriptions) goes to your AI provider, and any skill the
+cited text doesn't name, or any number it doesn't contain, is dropped. Without
+a provider, structured data still works and the source shows a warning.
+
+- Accepting an achievement accepts its project or role and its skills too.
+  You can edit any suggestion before accepting it.
+- A rejected suggestion stays rejected: syncing again won't bring it back.
+- Removing a source drops its pending suggestions. What you accepted stays.
+- User-supplied links are fetched only on ports 80/443 and only if they resolve
+  to public addresses, re-checked on every redirect, with a 10 s timeout and a
+  2 MB cap.
+- `GITHUB_TOKEN` (optional) raises GitHub's limit from 60 to 5,000 requests an
+  hour. A sync uses about 2 requests per repo.
+
+`/profile` shows skills ordered by the evidence behind them, roles, projects,
+working-style traits, and recent work. "Write summary" asks your AI provider
+for a headline, summary, and traits, grounded the same way, and falls back to
+a plain summary built from the graph. You can publish the page at `/p/<handle>`;
+the public version leaves out your email, phone, LinkedIn export, and notes.
+
 ## LLM providers (optional)
 
 `GEMINI_API_KEY` (or `GOOGLE_API_KEY`), `GLM_API_KEY` (or

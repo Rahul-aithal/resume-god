@@ -353,7 +353,7 @@ export class GraphService {
     await this.repo.deleteParent(userId, id);
   }
 
-  private async parentResponse(row: ParentRow) {
+  private parentResponse(row: ParentRow) {
     return {
       id: row.id,
       kind: row.kind,

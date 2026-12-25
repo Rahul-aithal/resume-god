@@ -224,6 +224,32 @@ describe("knowledge graph", () => {
     expect(projectionB.stats).toEqual(projectionA.stats);
   });
 
+  it("returns the parent it creates and updates", async () => {
+    const created = await send(`${a.base}/api/graph/parents`, "POST", {
+      kind: "project",
+      name: "Parent Echo",
+      url: "https://example.com",
+    });
+    expect(created.status).toBe(201);
+    expect(await json(created)).toMatchObject({
+      id: "project_parent_echo",
+      kind: "project",
+      name: "Parent Echo",
+      url: "https://example.com",
+      skills: [],
+    });
+    const updated = await send(
+      `${a.base}/api/graph/parents/project_parent_echo`,
+      "PUT",
+      { title: "Maintainer" },
+    );
+    expect(await json(updated)).toMatchObject({
+      id: "project_parent_echo",
+      title: "Maintainer",
+    });
+    await send(`${a.base}/api/graph/parents/project_parent_echo`, "DELETE");
+  });
+
   it("scopes graphs per user", async () => {
     const forB = await json(await get(`${b.base}/api/graph`));
     expect(forB.stats.skills).toBeGreaterThan(0);

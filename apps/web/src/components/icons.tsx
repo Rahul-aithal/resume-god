@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowUp,
   Building2,
+  Cable,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -15,6 +16,7 @@ import {
   Download,
   ExternalLink,
   FilePlus2,
+  IdCard,
   LayoutGrid,
   ListChecks,
   LoaderCircle,
@@ -26,10 +28,13 @@ import {
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
+  RefreshCw,
   ScanSearch,
   Settings2,
   ShieldCheck,
   Sun,
+  Trash2,
+  Upload,
   Waypoints,
 } from "lucide-react";
 
@@ -182,4 +187,24 @@ export function ChevronLeftIcon(props: IconProps) {
 
 export function SpinnerIcon({ className, ...props }: IconProps) {
   return <LoaderCircle aria-hidden className={className} {...props} />;
+}
+
+export function SourcesIcon(props: IconProps) {
+  return <Cable aria-hidden {...props} />;
+}
+
+export function ProfileIcon(props: IconProps) {
+  return <IdCard aria-hidden {...props} />;
+}
+
+export function SyncIcon(props: IconProps) {
+  return <RefreshCw aria-hidden {...props} />;
+}
+
+export function RemoveIcon(props: IconProps) {
+  return <Trash2 aria-hidden {...props} />;
+}
+
+export function UploadIcon(props: IconProps) {
+  return <Upload aria-hidden {...props} />;
 }

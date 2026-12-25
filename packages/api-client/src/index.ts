@@ -415,3 +415,183 @@ export interface GraphReviewState {
   reviewed: boolean;
   reviewed_at: string | null;
 }
+
+// ---- profile sources ----
+
+export const SOURCE_KINDS = [
+  "github",
+  "linkedin",
+  "website",
+  "youtube",
+  "huggingface",
+  "stackoverflow",
+  "x",
+  "note",
+] as const;
+export type SourceKind = (typeof SOURCE_KINDS)[number];
+
+export type SourceStatus = "idle" | "syncing" | "ok" | "error";
+
+export interface ProfileSource {
+  id: number;
+  kind: SourceKind;
+  handle: string;
+  url: string;
+  status: SourceStatus;
+  error: string | null;
+  warning: string | null;
+  last_synced_at: string | null;
+  evidence_count: number;
+  pending_count: number;
+  /** The server reads it itself; otherwise it's filled by upload or paste. */
+  fetchable: boolean;
+}
+
+export type SuggestionType =
+  | "skill"
+  | "experience"
+  | "project"
+  | "achievement"
+  | "education"
+  | "certification"
+  | "soft_skill"
+  | "contact";
+
+export type SuggestionStatus = "pending" | "accepted" | "rejected";
+
+export interface EvidenceRef {
+  id: string;
+  title: string;
+  url: string;
+  occurred_at?: string;
+  source?: string;
+}
+
+/** Payload fields depend on the type; see SuggestionEdit for the names. */
+export interface Suggestion {
+  id: string;
+  type: SuggestionType;
+  status: SuggestionStatus;
+  /** "connector" for structured data, otherwise the AI provider that read it. */
+  origin: string;
+  payload: Record<string, unknown>;
+  node_id: string | null;
+  source: { id: number; kind: SourceKind; handle: string } | null;
+  evidence: EvidenceRef[];
+  created_at: string;
+}
+
+export interface SuggestionsResponse {
+  counts: Record<SuggestionStatus, number>;
+  suggestions: Suggestion[];
+}
+
+export interface SuggestionEdit {
+  name?: string;
+  title?: string;
+  url?: string;
+  date_range?: string;
+  category?: string;
+  text?: string;
+  metrics?: string[];
+  skills?: string[];
+  institution?: string;
+  credential?: string;
+  issuer?: string;
+  issued_on?: string;
+  detail?: string;
+  value?: string;
+}
+
+export interface SuggestionDecision {
+  id: string;
+  status: SuggestionStatus;
+  node_id: string | null;
+  error?: string;
+}
+
+// ---- profile ----
+
+export interface ProfileSkill {
+  id: string;
+  name: string;
+  category: string;
+  achievements: number;
+  evidence_count: number;
+  sources: string[];
+}
+
+export interface ProfileParent {
+  id: string;
+  name: string;
+  title: string;
+  url: string;
+  date_range: string;
+  achievements: Array<{
+    id: string;
+    text: string;
+    metrics: string[];
+    skills: string[];
+  }>;
+}
+
+export interface Profile {
+  name: string;
+  handle: string | null;
+  is_public: boolean;
+  headline: string;
+  summary: string;
+  traits: Array<{ name: string; detail: string; evidence: EvidenceRef[] }>;
+  generated_by: string | null;
+  generated_at: string | null;
+  contact: {
+    location: string;
+    linkedin: string;
+    github: string;
+    personal_site: string;
+    /** Only for the owner. */
+    email?: string;
+  };
+  stats: {
+    sources: number;
+    evidence: number;
+    skills: number;
+    achievements: number;
+    /** Only for the owner. */
+    pending?: number;
+  };
+  skills: ProfileSkill[];
+  experiences: ProfileParent[];
+  projects: ProfileParent[];
+  education: Array<{
+    id: string;
+    institution: string;
+    credential: string;
+    date_range: string;
+  }>;
+  certifications: Array<{
+    id: string;
+    name: string;
+    issuer: string;
+    issued_on: string;
+  }>;
+  soft_skills: Array<{ name: string; detail: string }>;
+  links: Array<{ kind: string; url: string }>;
+  recent_evidence: Array<{
+    id: string;
+    title: string;
+    url: string;
+    source: string;
+    kind: string;
+    occurred_at: string;
+  }>;
+  /** Present after generating insights: why the AI answer wasn't used. */
+  warnings?: string[];
+}
+
+export interface ProfileCardUpdate {
+  handle?: string;
+  is_public?: boolean;
+  headline?: string;
+  summary?: string;
+}

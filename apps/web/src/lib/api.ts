@@ -9,6 +9,14 @@ import type {
   DashboardSummary,
   MeInfo,
   PlanJson,
+  Profile,
+  ProfileCardUpdate,
+  ProfileSource,
+  SourceKind,
+  SuggestionDecision,
+  SuggestionEdit,
+  SuggestionStatus,
+  SuggestionsResponse,
   GraphAchievement,
   GraphImportResult,
   GraphParent,
@@ -393,4 +401,100 @@ export async function exportGraph(
   return request<{ format: string; content: unknown }>(
     `/graph/export?format=${format}`,
   );
+}
+
+// ---- profile sources ----
+
+export function fetchSources(): Promise<{ sources: ProfileSource[] }> {
+  return request<{ sources: ProfileSource[] }>("/sources");
+}
+
+export function createSource(body: {
+  kind: Exclude<SourceKind, "linkedin">;
+  handle: string;
+}): Promise<ProfileSource> {
+  return request<ProfileSource>("/sources", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function syncSource(id: number): Promise<ProfileSource> {
+  return request<ProfileSource>(`/sources/${id}/sync`, { method: "POST" });
+}
+
+export function deleteSource(id: number): Promise<{ status: string }> {
+  return request<{ status: string }>(`/sources/${id}`, { method: "DELETE" });
+}
+
+export function pasteIntoSource(
+  id: number,
+  items: Array<{ text: string; url?: string }>,
+): Promise<ProfileSource> {
+  return request<ProfileSource>(`/sources/${id}/paste`, {
+    method: "POST",
+    body: JSON.stringify({ items }),
+  });
+}
+
+export function importLinkedIn(
+  files: Array<{ name: string; text: string }>,
+): Promise<ProfileSource> {
+  return request<ProfileSource>("/sources/linkedin", {
+    method: "POST",
+    body: JSON.stringify({ files }),
+  });
+}
+
+export function fetchSuggestions(
+  status: SuggestionStatus = "pending",
+): Promise<SuggestionsResponse> {
+  return request<SuggestionsResponse>(`/sources/suggestions?status=${status}`);
+}
+
+export function acceptSuggestion(
+  id: string,
+  edit?: SuggestionEdit,
+): Promise<SuggestionDecision> {
+  return request<SuggestionDecision>(`/sources/suggestions/${id}/accept`, {
+    method: "POST",
+    body: JSON.stringify(edit ? { edit } : {}),
+  });
+}
+
+export function rejectSuggestion(id: string): Promise<SuggestionDecision> {
+  return request<SuggestionDecision>(`/sources/suggestions/${id}/reject`, {
+    method: "POST",
+  });
+}
+
+export function decideSuggestions(
+  ids: string[],
+  decision: "accept" | "reject",
+): Promise<{ results: SuggestionDecision[] }> {
+  return request<{ results: SuggestionDecision[] }>(
+    "/sources/suggestions/decide",
+    { method: "POST", body: JSON.stringify({ ids, decision }) },
+  );
+}
+
+// ---- profile ----
+
+export function fetchProfile(): Promise<Profile> {
+  return request<Profile>("/profile");
+}
+
+export function updateProfileCard(body: ProfileCardUpdate): Promise<Profile> {
+  return request<Profile>("/profile/card", {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+}
+
+export function generateInsights(): Promise<Profile> {
+  return request<Profile>("/profile/insights", { method: "POST" });
+}
+
+export function fetchPublicProfile(handle: string): Promise<Profile> {
+  return request<Profile>(`/public/profiles/${encodeURIComponent(handle)}`);
 }
