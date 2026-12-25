@@ -202,6 +202,35 @@ describe("provider payload shapes", () => {
     ).toBe("application/json");
   });
 
+  it("glm posts bearer auth with temperature 0 and parses the content", async () => {
+    let capturedUrl = "";
+    let capturedHeaders: Record<string, string> | undefined;
+    let capturedPayload: unknown;
+    globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+      capturedUrl = String(url);
+      capturedHeaders = init?.headers as Record<string, string>;
+      capturedPayload = JSON.parse(String(init?.body));
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: '{"picked": true}' } }],
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+
+    const provider = GlmProvider.create(new LlmHttpService(), {
+      glmKey: "test-key",
+      glmModel: "glm-test",
+      glmApiUrl: "http://glm.test/v4/chat/completions",
+    });
+    const result = await provider.completeJson("pick bullets");
+    expect(result).toEqual({ picked: true });
+    expect(capturedUrl).toBe("http://glm.test/v4/chat/completions");
+    expect(capturedHeaders?.Authorization).toBe("Bearer test-key");
+    expect((capturedPayload as { model: string }).model).toBe("glm-test");
+    expect((capturedPayload as { temperature: number }).temperature).toBe(0);
+  });
+
   it("constructors without keys throw LlmError", () => {
     expect(() =>
       OpenAiProvider.create(new LlmHttpService(), {

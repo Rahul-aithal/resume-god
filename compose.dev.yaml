@@ -22,6 +22,8 @@ services:
       # Live source; outputs persist on the shared volume.
       - ./apps/server:/app/apps/server
       - ./packages:/app/packages
+      # Keep container-installed deps off the host (it runs as root).
+      - /app/apps/server/node_modules
       - server-data:/data
     command: sh -c "cd /app/apps/server && bun install && bun --watch run src/main.ts"
     depends_on:
@@ -30,10 +32,13 @@ services:
 
   web:
     # Dev image with bun; the prod image (nginx) cannot run vite.
+    # Own tag, so it never replaces the prod nginx image (resume-god-web).
+    image: resume-god-web-dev
     build:
       context: .
       dockerfile: docker/Dockerfile.web.dev
-    ports:
+    # Replace the prod 8080 mapping; vite is the only listener here.
+    ports: !override
       - "5173:5173"
     environment:
       # Vite proxies /api and /files to the NestJS server.
