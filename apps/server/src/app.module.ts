@@ -18,8 +18,10 @@ import { DatabaseModule, APP_DB } from "./db/database.module";
 import { GraphModule } from "./graph/graph.module";
 import type { AppDb } from "./db/client";
 import { LlmModule } from "./llm/llm.module";
+import { ProfileModule } from "./profile/profile.module";
 import { RenderController } from "./render/render.controller";
 import { SettingsModule } from "./settings/settings.module";
+import { SourcesModule } from "./sources/sources.module";
 import { TailorModule } from "./tailor/tailor.module";
 import { TrackerModule } from "./tracker/tracker.module";
 
@@ -47,7 +49,9 @@ export function buildAppModule(
       DatabaseModule,
       GraphModule,
       LlmModule,
+      ProfileModule,
       SettingsModule,
+      SourcesModule,
       TailorModule,
       TrackerModule,
     ],

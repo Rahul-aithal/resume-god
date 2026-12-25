@@ -10,7 +10,10 @@ import { resolve } from "node:path";
 
 import { AppModule } from "./app.module";
 import { AllExceptionsFilter } from "./common/all-exceptions.filter";
-import { DEFAULT_PORT } from "./config/constants/config.constants";
+import {
+  DEFAULT_PORT,
+  JSON_BODY_LIMIT,
+} from "./config/constants/config.constants";
 import { migrateDb } from "./db/client";
 
 async function bootstrap() {
@@ -20,6 +23,8 @@ async function bootstrap() {
     logger: ["error", "warn", "log"],
   });
   const config = app.get(ConfigService);
+  // LinkedIn export CSVs arrive as JSON and can pass the 100 KB default.
+  app.useBodyParser("json", { limit: JSON_BODY_LIMIT });
 
   // Generated files (PDFs, Typst sources).
   const configured = config.get<string>("OUTPUTS_DIR");

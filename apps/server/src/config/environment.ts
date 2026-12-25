@@ -79,6 +79,12 @@ export class EnvironmentVariables {
   @Transform(trim)
   GOOGLE_CLIENT_ID?: string;
 
+  /** Optional: raises GitHub's limit for source syncs from 60 to 5,000 requests an hour. */
+  @IsOptional()
+  @IsString()
+  @Transform(trim)
+  GITHUB_TOKEN?: string;
+
   @IsOptional()
   @IsString()
   @Transform(trim)

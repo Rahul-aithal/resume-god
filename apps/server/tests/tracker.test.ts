@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 
 import {
   resetDb,
+  TEST_DATABASE_URL,
   USER_A,
   USER_B,
   firstMessage,
@@ -138,5 +139,54 @@ describe("tracker", () => {
     expect((await json<{ message: string }>(missing)).message).toBe(
       "Company not found",
     );
+
+    // Roles against a missing company are refused through the same guard.
+    const roleForGhost = await send(`${a.base}/api/roles`, "POST", {
+      company_id: 9999,
+      target_title: "Ghost Role",
+    });
+    expect(roleForGhost.status).toBe(404);
+    expect((await json<{ message: string }>(roleForGhost)).message).toBe(
+      "Company not found",
+    );
+  });
+
+  it("lists recent artifacts on the dashboard", async () => {
+    process.env.DATABASE_URL = TEST_DATABASE_URL;
+    const { getDb } = await import("../src/db/client");
+    const { artifacts } = await import("../src/db/schema");
+    const now = Date.now();
+    await getDb(TEST_DATABASE_URL)
+      .insert(artifacts)
+      .values([
+        {
+          userId: USER_A.id,
+          roleId,
+          kind: "resume_pdf",
+          path: "/data/outputs/resume.pdf",
+          createdAt: new Date(now - 1000),
+        },
+        {
+          userId: USER_A.id,
+          roleId: null,
+          kind: "tailoring_plan_md",
+          path: "/data/outputs/plan.md",
+          createdAt: new Date(now),
+        },
+      ]);
+
+    const dashboard = await json<{
+      recent_artifacts: Array<{
+        kind: string;
+        path: string;
+        created_at: string;
+      }>;
+    }>(await get(`${a.base}/api/dashboard`));
+    expect(dashboard.recent_artifacts).toHaveLength(2);
+    expect(dashboard.recent_artifacts[0]).toMatchObject({
+      kind: "tailoring_plan_md",
+      path: "/data/outputs/plan.md",
+    });
+    expect(typeof dashboard.recent_artifacts[0].created_at).toBe("string");
   });
 });

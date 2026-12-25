@@ -459,3 +459,119 @@ export const tailorJobs = pgTable(
     index("tailor_jobs_status_idx").on(table.status, table.createdAt),
   ],
 );
+
+// ---- Profile sources: outside accounts that suggest facts for the graph ----
+
+/** A connected account or feed (GitHub user, LinkedIn export, blog, ...). */
+export const profileSources = pgTable(
+  "profile_sources",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+    /** github, linkedin, website, youtube, huggingface, stackoverflow, x, note. */
+    kind: text("kind").notNull(),
+    /** Normalized username, id, or URL, depending on the kind. */
+    handle: text("handle").notNull(),
+    /** idle, syncing, ok, or error. */
+    status: text("status").notNull().default("idle"),
+    error: text("error"),
+    warning: text("warning"),
+    lastSyncedAt: ts("last_synced_at"),
+    createdAt: ts("created_at").notNull().$defaultFn(now),
+  },
+  (table) => [
+    uniqueIndex("profile_sources_user_kind_handle_uq").on(
+      table.userId,
+      table.kind,
+      table.handle,
+    ),
+  ],
+);
+
+/** Raw items read from a source: a repo, a position, a post, a model. */
+export const profileEvidence = pgTable(
+  "profile_evidence",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+    sourceId: integer("source_id")
+      .notNull()
+      .references(() => profileSources.id, { onDelete: "cascade" }),
+    /** Stable id within the source, so a re-sync updates instead of duplicating. */
+    externalId: text("external_id").notNull(),
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    url: text("url").notNull().default(""),
+    body: text("body").notNull().default(""),
+    /** When it happened, as the source reports it (free text, often a date). */
+    occurredAt: text("occurred_at").notNull().default(""),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: ts("created_at").notNull().$defaultFn(now),
+    updatedAt: ts("updated_at").notNull().$defaultFn(now),
+  },
+  (table) => [
+    uniqueIndex("profile_evidence_source_external_uq").on(
+      table.sourceId,
+      table.externalId,
+    ),
+    index("profile_evidence_user_idx").on(table.userId, table.createdAt),
+  ],
+);
+
+/**
+ * Facts a source suggests for the graph. Nothing reaches kg_* until the user
+ * accepts it; a rejected key is remembered so a re-sync doesn't suggest it again.
+ */
+export const profileSuggestions = pgTable(
+  "profile_suggestions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+    sourceId: integer("source_id").references(() => profileSources.id, {
+      onDelete: "set null",
+    }),
+    /** skill, experience, project, achievement, education, certification, soft_skill, contact. */
+    type: text("type").notNull(),
+    /** Dedupe key, e.g. "skill:typescript". */
+    key: text("key").notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    evidenceIds: jsonb("evidence_ids").$type<string[]>().notNull().default([]),
+    /** connector (read straight from structured data) or the LLM provider name. */
+    origin: text("origin").notNull().default("connector"),
+    /** pending, accepted, or rejected. */
+    status: text("status").notNull().default("pending"),
+    /** The graph node an accepted suggestion became. */
+    nodeId: text("node_id"),
+    createdAt: ts("created_at").notNull().$defaultFn(now),
+    decidedAt: ts("decided_at"),
+  },
+  (table) => [
+    uniqueIndex("profile_suggestions_user_key_uq").on(table.userId, table.key),
+    index("profile_suggestions_user_status_idx").on(table.userId, table.status),
+  ],
+);
+
+/** The profile page: generated headline, summary and traits, and sharing. */
+export const profileCards = pgTable("profile_cards", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => authUser.id, { onDelete: "cascade" }),
+  /** Public address: /p/<handle>. */
+  handle: text("handle").unique(),
+  isPublic: boolean("is_public").notNull().default(false),
+  headline: text("headline").notNull().default(""),
+  summary: text("summary").notNull().default(""),
+  traits: jsonb("traits")
+    .$type<Array<{ name: string; detail: string; evidence_ids: string[] }>>()
+    .notNull()
+    .default([]),
+  generatedBy: text("generated_by"),
+  generatedAt: ts("generated_at"),
+  updatedAt: ts("updated_at").notNull().$defaultFn(now),
+});

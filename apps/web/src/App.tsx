@@ -1,4 +1,4 @@
-import { lazy, type ComponentType } from "react";
+import { lazy, Suspense, type ComponentType } from "react";
 import { Link, Route, Routes } from "react-router-dom";
 import AppShell, { type LazyPage } from "./components/AppShell";
 import { buttonVariants, EmptyState } from "./components/ui";
@@ -20,6 +20,9 @@ const CompanyDetailPage = lazyPage(() => import("./pages/CompanyDetailPage"));
 const RoleDetailPage = lazyPage(() => import("./pages/RoleDetailPage"));
 const GraphPage = lazyPage(() => import("./pages/GraphPage"));
 const SettingsPage = lazyPage(() => import("./pages/SettingsPage"));
+const ProfilePage = lazyPage(() => import("./pages/ProfilePage"));
+const SourcesPage = lazyPage(() => import("./pages/SourcesPage"));
+const PublicProfilePage = lazyPage(() => import("./pages/PublicProfilePage"));
 
 function NotFound() {
   return (
@@ -40,6 +43,15 @@ export default function App() {
   return (
     <AuthProvider>
       <Routes>
+        {/* Shareable, signed out: outside the app frame. */}
+        <Route
+          path="/p/:handle"
+          element={
+            <Suspense fallback={null}>
+              <PublicProfilePage />
+            </Suspense>
+          }
+        />
         <Route
           element={
             <AppShell
@@ -51,6 +63,8 @@ export default function App() {
                 "/companies": CompaniesPage.preload,
                 "/graph": GraphPage.preload,
                 "/settings": SettingsPage.preload,
+                "/profile": ProfilePage.preload,
+                "/sources": SourcesPage.preload,
               }}
             />
           }
@@ -66,6 +80,8 @@ export default function App() {
             <Route path="/roles/:id" element={<RoleDetailPage />} />
             <Route path="/graph" element={<GraphPage />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/sources" element={<SourcesPage />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Route>

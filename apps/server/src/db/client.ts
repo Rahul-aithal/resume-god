@@ -54,6 +54,10 @@ export async function migrateDb(explicitUrl?: string): Promise<void> {
 /** Truncate every table (tests only): FK-safe via CASCADE. */
 export async function truncateAll(db: AppDb): Promise<void> {
   const tables = [
+    "profile_suggestions",
+    "profile_evidence",
+    "profile_sources",
+    "profile_cards",
     "kg_achievement_metrics",
     "kg_achievement_skills",
     "kg_achievements",

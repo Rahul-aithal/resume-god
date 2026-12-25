@@ -12,6 +12,7 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useIsDesktop } from "../lib/use-is-desktop";
 import { isActive, useTailorJobs } from "../lib/use-tailor-jobs";
+import { useSources } from "../lib/use-sources";
 import {
   CompaniesIcon,
   DashboardIcon,
@@ -20,7 +21,9 @@ import {
   NavCloseIcon,
   NavOpenIcon,
   NewJobIcon,
+  ProfileIcon,
   ReviewIcon,
+  SourcesIcon,
   TailoringIcon,
   SettingsIcon,
 } from "./icons";
@@ -51,6 +54,8 @@ function navItems(): NavItem[] {
     { to: "/review", label: "Review", icon: ReviewIcon },
     { to: "/companies", label: "Companies", icon: CompaniesIcon },
     { to: "/graph", label: "Knowledge graph", icon: GraphIcon },
+    { to: "/profile", label: "Profile", icon: ProfileIcon },
+    { to: "/sources", label: "Sources", icon: SourcesIcon },
     { to: "/settings", label: "Settings", icon: SettingsIcon },
   ];
 }
@@ -113,6 +118,9 @@ function NavLinks({
   const { isAuthenticated } = useAuth();
   const jobs = useTailorJobs(isAuthenticated);
   const activeJobs = jobs.data?.jobs.filter(isActive).length ?? 0;
+  const sources = useSources(isAuthenticated);
+  const toReview =
+    sources.data?.sources.reduce((sum, row) => sum + row.pending_count, 0) ?? 0;
   return (
     <nav
       aria-label="Primary"
@@ -140,6 +148,16 @@ function NavLinks({
         >
           <Icon className="h-4 w-4 shrink-0" />
           {label}
+          {to === "/sources" && toReview > 0 && (
+            <span
+              className="tnum ml-auto rounded-full bg-surface-2 px-1.5 text-xs text-ink"
+              title={`${toReview} suggestions to review`}
+            >
+              <span className="sr-only">, </span>
+              {toReview}
+              <span className="sr-only"> to review</span>
+            </span>
+          )}
           {to === "/tailoring" && activeJobs > 0 && (
             <span
               className="tnum ml-auto rounded-full bg-surface-2 px-1.5 text-xs text-ink"
@@ -165,6 +183,8 @@ const TITLES: Array<[RegExp, string]> = [
   [/^\/companies/, "Companies"],
   [/^\/roles\/\d+/, "Role"],
   [/^\/graph/, "Knowledge graph"],
+  [/^\/profile/, "Profile"],
+  [/^\/sources/, "Sources"],
   [/^\/settings/, "Settings"],
   [/^\/$/, "Dashboard"],
 ];

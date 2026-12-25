@@ -117,7 +117,7 @@ describe("the rewrite prompt", () => {
   });
 
   it("asks for numbers without allowing any to be invented", () => {
-    expect(prompt).toContain("Leads with numbers");
+    expect(prompt).toContain("Lead with numbers");
     expect(prompt).toContain("Never invent a number");
   });
 });
