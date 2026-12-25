@@ -134,26 +134,138 @@ export function groundedText(text: string, metrics: string[] = []): string {
   return lines.join("\n");
 }
 
-/** Every fact a bullet may state: its text, metrics, and linked skills. */
+/** The reviewed parent node a bullet sits in: a project or a role. */
+export interface ParentFacts {
+  kind?: string;
+  name?: string;
+  title?: string;
+  /** Every skill the parent's own points demonstrate, by name. */
+  tech_stack?: string[];
+}
+
+/**
+ * A bullet may claim its parent's context: the project or employer name, the
+ * role title, and any skill a sibling point of the same parent demonstrates.
+ * Without this, the validator reads "Vaultr" or a sibling's stack word as an
+ * invention — so the prompt never offered the context, and bullets came out
+ * generic. Merging sibling skill ids into `skills` also widens the skill
+ * whitelist the validator enforces.
+ */
+export function withParentFacts<
+  P extends {
+    achievements: Array<Record<string, unknown>>;
+    skills: Array<{ id: string; name: string; aliases?: string[] }>;
+    experiences?: Array<Record<string, unknown>>;
+    projects?: Array<Record<string, unknown>>;
+  },
+>(
+  profile: P,
+): P & {
+  achievements: Array<
+    P["achievements"][number] & { skills?: unknown; parent?: ParentFacts }
+  >;
+} {
+  const skillNames = new Map(profile.skills.map((s) => [s.id, s.name]));
+  const parents = new Map<string, ParentFacts>();
+  const addNodes = (
+    kind: string,
+    nodes: Array<Record<string, unknown>> | undefined,
+  ) => {
+    for (const node of nodes ?? []) {
+      parents.set(String(node.id), {
+        kind,
+        ...(node.name ? { name: String(node.name) } : {}),
+        ...(node.title ? { title: String(node.title) } : {}),
+      });
+    }
+  };
+  addNodes("experience", profile.experiences);
+  addNodes("project", profile.projects);
+
+  const skillsByParent = new Map<string, string[]>();
+  for (const achievement of profile.achievements) {
+    const parentId = String(achievement.part_of ?? "");
+    if (!parents.has(parentId)) continue;
+    const merged = new Set(skillsByParent.get(parentId) ?? []);
+    for (const id of (achievement.skills as string[] | undefined) ?? []) {
+      merged.add(id);
+    }
+    skillsByParent.set(parentId, [...merged]);
+  }
+
+  const achievements = profile.achievements.map((achievement) => {
+    const parentId = String(achievement.part_of ?? "");
+    const parent = parents.get(parentId);
+    if (!parent) return achievement;
+    const siblingSkills = skillsByParent.get(parentId) ?? [];
+    const techStack = siblingSkills
+      .map((id) => skillNames.get(id))
+      .filter((name): name is string => Boolean(name));
+    return {
+      ...achievement,
+      skills: [
+        ...new Set([
+          ...((achievement.skills as string[] | undefined) ?? []),
+          ...siblingSkills,
+        ]),
+      ],
+      parent: {
+        ...parent,
+        ...(techStack.length > 0 ? { tech_stack: techStack } : {}),
+      },
+    };
+  });
+  return { ...profile, achievements };
+}
+
+/**
+ * Every fact a bullet may state: its text, metrics, linked skills, and the
+ * reviewed facts of its parent (name, title, tech stack).
+ */
 function evidence(
   sourceText: string,
-  achievement: { metrics?: unknown; skills?: unknown },
+  achievement: {
+    metrics?: unknown;
+    skills?: unknown;
+    parent?: ParentFacts;
+  },
   profile: { skills: Array<{ id: string; name: string; aliases?: string[] }> },
 ): string {
   const linked = new Set((achievement.skills as string[] | undefined) ?? []);
+  // An alias of a stack word is the same fact, so the name check can't
+  // reject "Next.js" when the stack says "Nextjs".
+  const aliasesOf = new Map(
+    profile.skills.flatMap((skill) =>
+      [skill.name, ...(skill.aliases ?? [])].map((term) => [term, skill]),
+    ),
+  );
+  const stack = (achievement.parent?.tech_stack ?? []).flatMap((term) => {
+    const skill = aliasesOf.get(term);
+    return skill ? [skill.name, ...(skill.aliases ?? [])] : [term];
+  });
   return [
     sourceText,
     ...((achievement.metrics as string[] | undefined) ?? []),
     ...profile.skills
       .filter((skill) => linked.has(skill.id))
       .flatMap((skill) => [skill.name, ...(skill.aliases ?? [])]),
-  ].join(" \n ");
+    achievement.parent?.name ?? "",
+    achievement.parent?.title ?? "",
+    ...stack,
+  ]
+    .filter(Boolean)
+    .join(" \n ");
 }
 
 export function validateRewrite(
   sourceText: string,
   rewrittenText: string,
-  achievement: { part_of?: string; metrics?: unknown; skills?: unknown },
+  achievement: {
+    part_of?: string;
+    metrics?: unknown;
+    skills?: unknown;
+    parent?: ParentFacts;
+  },
   profile: { skills: Array<{ id: string; name: string; aliases?: string[] }> },
 ): RewriteVerdict {
   const issues: string[] = [];
@@ -229,6 +341,7 @@ export function rewritePrompt(
     text: string;
     metrics?: string[];
     linked_skills?: string[];
+    parent?: ParentFacts;
   }>,
 ): string {
   const payload = bullets.map((achievement) => ({
@@ -236,6 +349,16 @@ export function rewritePrompt(
     source_text: achievement.text,
     metrics: achievement.metrics ?? [],
     linked_skills: achievement.linked_skills ?? [],
+    ...(achievement.parent
+      ? {
+          parent: {
+            kind: achievement.parent.kind,
+            name: achievement.parent.name,
+            title: achievement.parent.title,
+            tech_stack: achievement.parent.tech_stack ?? [],
+          },
+        }
+      : {}),
   }));
   const parse = (plan.job_description_parse ?? {}) as {
     must_have_skills?: Array<{ name?: string }>;
@@ -245,30 +368,31 @@ export function rewritePrompt(
     must_have_skills: (parse.must_have_skills ?? []).map((row) => row.name),
     responsibilities: parse.responsibilities ?? [],
   };
-  return `Rewrite these resume points as strong, scannable resume bullets for the target role.
+  return `You rewrite reviewed resume points into sharp, scannable bullets for one target role.
 
-Every bullet:
-- Starts with a specific past-tense action verb. Vary the verbs; don't repeat one across bullets. Never start with "Responsible for", "Worked on", or "Helped".
-- Follows: what you did, how (the named technology), and the measurable result or scope.
-- Leads with numbers. Put every number from source_text and metrics in the bullet, as digits ("four stages" becomes "4 stages").
-- States scope from the source when there is no metric: how many features, services, or stages, or which named systems.
-- Is one line of at most 25 words, with no first person and no filler such as "robust", "seamless", "various", or "leveraging".
+Each point below gives achievement_id, source_text (the reviewed point), metrics (numbers that point already claims), linked_skills (skills that point demonstrates), and parent (the project or role it sits under: its kind, name, job title, and tech_stack — every skill that project or role demonstrates). parent and tech_stack are reviewed facts: a bullet may name the project or employer, use its stack, and mention the role's title, but nothing outside these fields.
 
-Facts, which are checked automatically:
-- Use only facts in source_text, metrics, and linked_skills. Never invent a number, percentage, user count, outcome, or technology, even a plausible one.
-- With no number available, leave the number out. Don't imply one with words like "significantly".
-- Don't describe the project as a paragraph. If a source_text holds two distinct facts, return up to ${REWRITE_MAX_BULLETS_PER_SOURCE} bullets for it.
-- Favor wording from the job's requirements only where the source supports it.
+For each point, return 1 to ${REWRITE_MAX_BULLETS_PER_SOURCE} bullets (split source_text into separate bullets when it holds distinct facts):
+- Start with a specific past-tense action verb; vary verbs across ALL bullets. Never start with "Responsible for", "Worked on", or "Helped".
+- Structure: what you did, how (the concrete technology), and the measurable result or scope — in that order.
+- Lead with numbers: include every number from source_text and metrics, written as digits ("four stages" becomes "4 stages"). If source_text has no number, don't invent one — instead state concrete scope (how many, which named systems, what you owned).
+- One line, at most 25 words, no first person, no filler ("robust", "seamless", "leveraging", "various", "significantly").
+- A bullet may open with the parent project's name when that context helps ("In Atlas, ...") or use parent.tech_stack terms its facts support — but never reduce a bullet to a list of technologies.
+- Mirror the job's must_have_skills wording only where source_text or linked_skills genuinely covers it; never claim an unmet requirement.
 
-Also write "summary": 2 sentences for the top of this resume, with no first person, using only facts given here.
+Facts are checked automatically; violations are reverted to the original point:
+- Use only facts from source_text, metrics, linked_skills, and parent (name, title, tech_stack). Never invent a number, percentage, user count, outcome, or technology — even a plausible one.
+- Never drop a number that source_text or metrics states.
+
+Also return "summary": exactly 2 sentences for the top of this resume, no first person. Anchor it to the target title, name the 2-3 strongest technologies the points demonstrate, and end with one concrete number (scale or outcome) taken from a point. Never copy a bullet.
 
 Return JSON exactly as {"summary":"...","rewrites":[{"achievement_id":"...","bullets":["..."]}]}.
 
 Examples:
 Source: "Built a TypeScript CLI that runs four stages across three APIs, with SQLite caching." Metrics: []
-Bullets: ["Engineered a TypeScript CLI that orchestrates 4 stages across 3 APIs, caching results in SQLite"]
-Source: "Set up CI and shipped versioned releases." Metrics: ["8 tagged releases"]
-Bullets: ["Shipped 8 tagged releases through an automated CI pipeline"]
+Bullets: ["Engineered a TypeScript CLI orchestrating 4 stages across 3 APIs with SQLite caching"]
+Source: "Set up CI and shipped versioned releases." Parent: {"kind":"project","name":"Vaultr","tech_stack":["GitHub Actions","Docker"]} Metrics: ["8 tagged releases"]
+Bullets: ["Shipped 8 tagged releases through Vaultr's automated CI, containerized with Docker"]
 
 Target title: ${plan.target_title}
 Job requirements: ${JSON.stringify(wanted)}
@@ -350,8 +474,12 @@ export async function rewritePlan(
     throw new Error("Cannot assemble a plan with failed audit checks");
   }
 
+  const groundedProfile = withParentFacts(profile);
+  const enrichedAchievements: Array<
+    Record<string, unknown> & { parent?: ParentFacts }
+  > = groundedProfile.achievements;
   const achievements = new Map(
-    profile.achievements.map((item) => [String(item.id), item]),
+    enrichedAchievements.map((item) => [String(item.id), item]),
   );
 
   // Multi-page assembly: retain every ranked achievement, order parents by
@@ -400,7 +528,7 @@ export async function rewritePlan(
 
   const selected = retained
     .map((id) => achievements.get(id))
-    .filter((item): item is Record<string, unknown> => item != null)
+    .filter((item) => item != null)
     .map((item) => ({
       ...item,
       id: String(item.id),
@@ -426,6 +554,7 @@ export async function rewritePlan(
           id: a.id,
           text: a.text,
           metrics: a.metrics,
+          parent: a.parent as ParentFacts | undefined,
           linked_skills: a.skills
             .map((id) => skillNames.get(id))
             .filter((name): name is string => Boolean(name)),
@@ -444,7 +573,7 @@ export async function rewritePlan(
             ),
           ],
           selected,
-          profile,
+          groundedProfile,
         );
       }
       const rows = Array.isArray(response.rewrites) ? response.rewrites : [];
